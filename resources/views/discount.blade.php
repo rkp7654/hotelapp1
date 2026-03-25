@@ -4,82 +4,68 @@
 
 @section('content')
 
-<div class="container">
+@foreach($result as $type => $discounts)
 
-    <h2>Discount Configuration</h2>
+<div class="section">
 
-    <!-- LONG STAY -->
-    <div class="section">
-
-        <div class="section-header" onclick="toggleSection('longStay')">
-            <h3>LONG STAY DISCOUNTS</h3>
-            <span>▼</span>
-        </div>
-
-        <p>Applied when the stay meets minimum night thresholds.</p>
-
-        <div id="longStay">
-
-            <!-- Disabled Input Box -->
-            <div class="card disabled" style="display:none;">
-                <div>
-                    <label>MIN NIGHTS</label>
-                    <input type="number" value="1" disabled>
-                </div>
-
-                <div>
-                    <label>DISCOUNT %</label>
-                    <input type="number" value="10" disabled>
-                </div>
-            </div>
-
-            <!-- List -->
-            @foreach($longStayDiscounts as $item)
-            <div class="list-item">
-                <span class="badge">{{ $item['discount'] }}%</span>
-                <span>{{ $item['min_nights'] }}+ nights</span>
-            </div>
-            @endforeach
-
-        </div>
-
+    <div class="section-header" onclick="toggleSection('{{ $type }}')">
+        <h3>{{ strtoupper(str_replace('_', ' ', $type)) }} DISCOUNTS</h3>
+        <span>▼</span>
     </div>
 
-    <!-- LAST MINUTE -->
-    <div class="section">
+    <p>
+        @if($type == 'long_stay')
+            Applied when the stay meets minimum night thresholds.
+        @elseif($type == 'last_minute')
+            Applied when check-in is within a specified number of days from today.
+        @elseif($type == 'early_bird')
+            Applied when booking is made in advance.
+        @endif
+    </p>
 
-        <div class="section-header" onclick="toggleSection('lastMinute')">
-            <h3>LAST MINUTE DISCOUNTS</h3>
-            <span>▼</span>
-        </div>
+    <div id="{{ $type }}">
 
-        <p>Applied when check-in is within a specified number of days from today.</p>
-
-        <div id="lastMinute">
-
-            <div class="card disabled" style="display:none;">
-                <div>
-                    <label>DAYS AHEAD</label>
-                    <input type="number" value="3" disabled>
-                </div>
-
-                <div>
-                    <label>DISCOUNT %</label>
-                    <input type="number" value="9" disabled>
-                </div>
+        <!-- Disabled Input Box -->
+        <div class="card disabled" style="display:none;">
+            <div>
+                <label>
+                    @if($type == 'long_stay') MIN NIGHTS
+                    @elseif($type == 'last_minute') DAYS AHEAD
+                    @else DAYS BEFORE CHECKIN
+                    @endif
+                </label>
+                <input type="number" disabled>
             </div>
 
-            @foreach($lastMinuteDiscounts as $item)
-            <div class="list-item">
-                <span class="badge">{{ $item['discount'] }}%</span>
-                <span>{{ $item['days_ahead'] }} days ahead</span>
+            <div>
+                <label>DISCOUNT %</label>
+                <input type="number" disabled>
             </div>
-            @endforeach
-
         </div>
+
+        <!-- List -->
+        @foreach($discounts as $item)
+        <div class="list-item">
+            <span class="badge">{{ $item['discount'] }}%</span>
+
+            <span>
+                Plan: {{ $item['rate_plan'] ?? '-' }} |
+
+                @if($item['min_stay_days'])
+                    {{ $item['min_stay_days'] }}+ nights
+                @elseif($item['min_days_before_checkin'])
+                    {{ $item['min_days_before_checkin'] }} days before check-in
+                @else
+                    -
+                @endif
+            </span>
+        </div>
+        @endforeach
 
     </div>
 
 </div>
+
+@endforeach
 
 @endsection

@@ -14,12 +14,20 @@ class RoomTypeSeeder extends Seeder
     {
         DB::table('room_types')->updateOrInsert(
             ['name' => 'Standard Room'],
-            ['created_at' => now(), 'updated_at' => now()]
+            [
+                'max_adults' => 3,
+                'created_at' => now(),
+                'updated_at' => now()
+            ]
         );
 
         DB::table('room_types')->updateOrInsert(
             ['name' => 'Deluxe Room'],
-            ['created_at' => now(), 'updated_at' => now()]
+            [
+                'max_adults' => 4,
+                'created_at' => now(),
+                'updated_at' => now()
+            ]
         );
     }
 }

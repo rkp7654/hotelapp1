@@ -9,17 +9,23 @@ class DiscountTypeSeeder extends Seeder
 {
     public function run(): void
     {
-        DB::table('discount_type')->insert([
+        DB::table('discount_types')->insert([
             [
-                'name' => 'Long Stay',
+                'name' => 'early_bird',
                 'created_at' => now(),
                 'updated_at' => now(),
             ],
             [
-                'name' => 'Last Minute',
+                'name' => 'long_stay',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'name' => 'last_minute',
                 'created_at' => now(),
                 'updated_at' => now(),
             ]
+            
         ]);
     }
 }

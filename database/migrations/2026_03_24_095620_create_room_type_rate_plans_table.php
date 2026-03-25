@@ -11,17 +11,22 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('price_with_persons', function (Blueprint $table) {
+         Schema::create('room_type_rate_plans', function (Blueprint $table) {
             $table->id();
 
-            $table->foreignId('inventory_id')
-                ->constrained('inventory')
+            $table->foreignId('room_type_id')
+                ->constrained('room_types')
                 ->cascadeOnDelete();
 
-            $table->integer('person_count'); // clearer
-            $table->decimal('price', 8, 2);
+            $table->foreignId('rate_plan_id')
+                ->constrained('rate_plans')
+                ->cascadeOnDelete();
+
+            $table->decimal('base_price', 10, 2);
 
             $table->timestamps();
+
+            $table->unique(['room_type_id', 'rate_plan_id']);
         });
     }
 
@@ -30,6 +35,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('price_with_person');
+        Schema::dropIfExists('room_type_rate_plans');
     }
 };

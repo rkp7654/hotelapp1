@@ -4,6 +4,7 @@
         <meta charset="UTF-8">
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <title>@yield('title', 'Zotel App')</title>
+        <link rel="icon" href="{{ asset('favicon.ico') }}">
 
         <!-- CSS -->
         <link rel="stylesheet" href="{{ asset('css/style.css') }}">

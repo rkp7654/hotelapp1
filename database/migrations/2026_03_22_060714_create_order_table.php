@@ -14,9 +14,6 @@ return new class extends Migration
         Schema::create('order', function (Blueprint $table) {
             $table->id();
             $table->string('reference');
-            $table->foreignId('order_inventory_id')
-                ->constrained('inventory')
-                ->cascadeOnDelete();
             $table->string('plan');
             $table->dateTime('from_date');
             $table->dateTime('to_date');

@@ -1,12 +1,14 @@
 let guests = 1;
 
 function changeGuest(val) {
-    console.log(guests);
-    if(guests < 3){
-        guests += val;
-    }
-    
+    guests += val;
+
+    // Minimum = 1
     if (guests < 1) guests = 1;
+
+    // Maximum = 4 (optional)
+    if (guests > 4) guests = 4;
+
     document.getElementById("guestCount").innerText = guests;
 }
 
@@ -105,6 +107,8 @@ function FetchAvailableRooms() {
     .then(data => {
         
         document.getElementById('dashboard').style.display = 'none';
+        document.getElementById('roomResults').style.display = '';
+        document.getElementById('bookingConfirmation').style.display = 'none';
         
         let html = '';
 
@@ -125,31 +129,41 @@ function FetchAvailableRooms() {
 
             room.prices.forEach(price => {
 
-                html += `
-                    <div class="option">
-                        <div>
-                            <strong>${price.meal_type}</strong><br>
-                            <span class="discount">-${price.long_stay_discount}%</span>
-                            <span class="discount red">-${price.last_minute_discount}%</span>
-                            <span class="old-price">₹${price.original_price}</span>
-                        </div>
+    let discountHtml = '';
 
-                        <div class="price-box">
-                            <h4>₹${price.final_price}</h4>
-                            <small>${price.nights} night</small>
-                            <button onclick='selectRoom(${JSON.stringify({
-                                room: room.name,
-                                plan: price.meal_type,
-                                price: price.final_price,
-                                original: price.original_price,
-                                long: price.long_stay_discount,
-                                last: price.last_minute_discount,
-                                nights: price.nights
-                            })})' style="cursor:pointer;">Select</button>
-                        </div>
-                    </div>
-                `;
-            });
+price.discounts_applied.forEach(d => {
+    discountHtml += `
+        <span class="discount">
+            -${d.value}% (${d.type.replace('_',' ')})
+        </span>
+    `;
+});
+
+    html += `
+        <div class="option">
+            <div>
+                <strong>${price.meal_type}</strong><br>
+                ${discountHtml}
+                <span class="old-price">₹${price.original_price}</span>
+            </div>
+
+            <div class="price-box">
+                <h4>₹${price.final_price}</h4>
+                <small>${price.nights} night</small>
+                <button onclick='selectRoom(${JSON.stringify({
+                    room: room.name,
+                    plan: price.meal_type,
+                    price: price.final_price,
+                    original: price.original_price,
+                    discounts: price.discounts_applied,
+                    nights: price.nights
+                })})' style="cursor:pointer;">
+                    Select
+                </button>
+            </div>
+        </div>
+    `;
+});
 
             html += `</div></div>`;
         });
@@ -171,15 +185,24 @@ function selectRoom(data) {
         plan: data.plan,
         price: data.price,
         original: data.original,
-        longDiscount: data.long,
-        lastDiscount: data.last,
+        discounts: data.discounts || [],
         nights: data.nights,
         checkin,
         checkout,
         guests
     };
 
-    renderSummary();
+    let discountHtml = '';
+
+    selectedBooking.discounts.forEach(d => {
+        discountHtml += `
+            <span style="color:green;" class="discount">
+                -${d.value}% (${d.type.replace('_',' ')})
+            </span>
+        `;
+    });
+
+    renderSummary(discountHtml);
 
      // ✅ Scroll to bottom
     window.scrollTo({
@@ -190,9 +213,10 @@ function selectRoom(data) {
     document.getElementById('footer').style.bottom = "-21.5%";
 }
 
-function renderSummary() {
+function renderSummary(discountHtml) {
     
     document.getElementById('bookingSummary').style.opacity = 1;
+    document.getElementById('bookingSummary').style.display = '';
 
     let html = `
     <div class="fixed bottom-0 left-0 right-0 z-50 border-t bg-white shadow-lg" style="align-items:center;width:100%;">
@@ -206,9 +230,7 @@ function renderSummary() {
                        ${selectedBooking.guests} adult</p>
 
                     <div>
-                        <span style="color:green;">
-                            ${selectedBooking.longDiscount + selectedBooking.lastDiscount}% saved
-                        </span>
+                        ${discountHtml || '<span>No discount applied</span>'} saved
                         <strong>₹${selectedBooking.price}</strong>
                     </div>
                 </div>
@@ -233,11 +255,27 @@ function clearSelection() {
 
 function confirmBooking() {
 
-    
     document.getElementById('roomResults').style.display = 'none';
     document.getElementById('bookingSummary').style.display = 'none';
+    document.getElementById('bookingConfirmation').style.display = '';
 
     let ref = generateRef();
+
+    // ✅ Dynamic discount rendering
+    let discountHtml = '';
+
+    if (selectedBooking.discounts && selectedBooking.discounts.length > 0) {
+        selectedBooking.discounts.forEach(d => {
+            discountHtml += `
+                <p>
+                    <strong>${d.type.replace('_',' ').replace(/\b\w/g, c => c.toUpperCase())}:</strong> 
+                    -${d.value}%
+                </p>
+            `;
+        });
+    } else {
+        discountHtml = `<p><strong>No Discount Applied</strong></p>`;
+    }
 
     let html = `
     <div class="flex min-h-screen items-center justify-center bg-gray-100">
@@ -252,8 +290,7 @@ function confirmBooking() {
                 <p><strong>Dates:</strong> ${formatDate(selectedBooking.checkin)} – ${formatDate(selectedBooking.checkout)}</p>
                 <p><strong>Guests:</strong> ${selectedBooking.guests} adult</p>
 
-                <p><strong>Long Stay:</strong> -${selectedBooking.longDiscount}%</p>
-                <p><strong>Last Minute:</strong> -${selectedBooking.lastDiscount}%</p>
+                ${discountHtml}
 
                 <h3>Total: ₹${selectedBooking.price}</h3>
             </div>

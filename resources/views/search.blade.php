@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Rooms')
+@section('title', 'Hotel Booking Engine Search')
 
 @section('content')
 

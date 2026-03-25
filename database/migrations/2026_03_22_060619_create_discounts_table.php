@@ -14,14 +14,22 @@ return new class extends Migration
         Schema::create('discounts', function (Blueprint $table) {
             $table->id();
 
-            $table->foreignId('discount_type_id')
-                ->constrained('discount_type')
+            $table->foreignId('rate_plan_id')
+                ->constrained('rate_plans')
                 ->cascadeOnDelete();
 
-            $table->integer('days');
-            $table->decimal('discount', 8, 2);
+            $table->foreignId('discount_type_id')
+                ->constrained('discount_types')
+                ->cascadeOnDelete();
+
+            $table->decimal('value', 8, 2);
+
+            $table->integer('min_days_before_checkin')->nullable();
+            $table->integer('min_stay_days')->nullable();
+
             $table->timestamps();
         });
+
     }
 
     /**
@@ -29,6 +37,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('discount');
+        Schema::dropIfExists('discounts');
     }
 };

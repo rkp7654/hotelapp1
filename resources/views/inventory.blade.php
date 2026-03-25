@@ -6,33 +6,29 @@
 
 <div class="container">
 
-    <h2>Inventory & Pricing</h2>
+    <h2>Inventory & Pricing {{ $roomTypeId }}</h2>
 
     <!-- Tabs -->
     <div class="tabs">
-        <a href="/inventory?room=1" class="{{ $roomTypeSlug === 1 ? 'active' : '' }}">Standard Room</a>
-        <a href="/inventory?room=2" class="{{ $roomTypeSlug === 1 ? 'active' : '' }}">Deluxe Room</a>
+        <a href="/inventory?room=1" class="{{ $roomTypeId == 1 ? 'active' : '' }}">Standard Room</a>
+        <a href="/inventory?room=2" class="{{ $roomTypeId == 2 ? 'active' : '' }}">Deluxe Room</a>
     </div>
 
-    <!-- Table -->
-    <table>
+    <table border="1" cellpadding="10">
         <thead>
             <tr>
-                <th>ROOM NO</th>
                 <th>ROOM TYPE</th>
                 <th>DATE</th>
-                <th>AVAIL.</th>
-                <th>1 PERSON</th>
-                <th>2 PERSONS</th>
-                <th>3 PERSONS</th>
-                <th>BREAKFAST</th>
+
+                @for($i = 1; $i <= $maxAdults; $i++)
+                    <th>{{ $i }} PERSON{{ $i > 1 ? 'S' : '' }}</th>
+                @endfor
             </tr>
         </thead>
 
         <tbody>
             @foreach($data as $item)
             <tr>
-                <td>{{ $item['room_number'] }}</td>
                 <td>{{ $item['room_type'] }}</td>
 
                 <td>
@@ -40,11 +36,17 @@
                     <small>{{ $item['day'] }}</small>
                 </td>
 
-                <td>{{ $item['avail'] }}</td>
-                <td>₹{{ number_format($item['price_1']) }}</td>
-                <td>₹{{ number_format($item['price_2']) }}</td>
-                <td>₹{{ number_format($item['price_3']) }}</td>
-                <td>₹{{ $item['breakfast'] }}</td>
+                @for($i = 1; $i <= $maxAdults; $i++)
+                    <td>
+                        @foreach($item['prices'][$i] as $plan)
+                            <div>
+                                <strong>{{ $plan['rate_plan'] }}</strong> :
+                                ₹{{ number_format($plan['price']) }}
+                            </div>
+                        @endforeach
+                    </td>
+                @endfor
+
             </tr>
             @endforeach
         </tbody>

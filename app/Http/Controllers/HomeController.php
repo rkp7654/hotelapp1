@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\DiscountType;
 use App\Models\RoomType;
+use App\Models\Discount;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 
@@ -16,90 +17,148 @@ class HomeController extends Controller
 
     public function discount(Request $request)
     {
-        $longStay = DiscountType::with('discounts')
-                    ->where('name', 'Long Stay')
-                    ->first();
+        $discounts = DiscountType::with(['discounts.ratePlan'])->get();
 
-        $lastMinute = DiscountType::with('discounts')
-                    ->where('name', 'Last Minute')
-                    ->first();
+        $result = [];
 
-        $longStayDiscounts = $longStay ? $longStay->discounts->map(function ($d) {
-            return [
-                'min_nights' => $d->days,
-                'discount'   => $d->discount,
-            ];
-        }) : [];
+        foreach ($discounts as $type) {
 
-        $lastMinuteDiscounts = $lastMinute ? $lastMinute->discounts->map(function ($d) {
-            return [
-                'days_ahead' => $d->days,
-                'discount'   => $d->discount,
-            ];
-        }) : [];
+            $result[$type->name] = $type->discounts->map(function ($d) {
 
-        return view('discount', compact('longStayDiscounts', 'lastMinuteDiscounts'));
+                return [
+                    'rate_plan' => $d->discount_type_id == 1 ? $d->ratePlan->name : '',
+                    'discount'  => $d->value,
+
+                    'min_days_before_checkin' => $d->min_days_before_checkin,
+                    'min_stay_days'           => $d->min_stay_days,
+                ];
+            })->toArray();
+        }
+
+        return view('discount', compact('result'));
     }
 
     public function inventory(Request $request)
-    { 
-        $roomTypeSlug = $request->input('room', 1);
-        // Get Room Type
-        $roomType = RoomType::where('id', $roomTypeSlug)->firstOrFail();
+    {
+        $roomTypeId = $request->input('room', 1);
 
-        
+
+        // Get room with plans
+        $roomType = RoomType::with('plans')->findOrFail($roomTypeId);
 
         // Date range (next 15 days)
         $startDate = Carbon::today();
-        $endDate   = Carbon::today()->addDays(30);
+        $endDate   = Carbon::today()->addDays(15);
 
-        // Fetch inventory with prices
-        $inventories = $roomType->inventories()
-            ->whereBetween('available_on', [$startDate, $endDate])
-            ->with('prices')
-            ->orderBy('available_on')
-            ->get();
+        $dates = CarbonPeriod::create($startDate, $endDate);
 
-        // $inventories = json_encode($inventories);
-        // $inventories = json_decode($inventories, true);
-        //  echo '<pre>'; print_r($inventories); die('Hii');
         $data = [];
 
-        foreach ($inventories as $inv) {
+        foreach ($dates as $date) {
 
-            // Default prices
-            $price1 = 0;
-            $price2 = 0;
-            $price3 = 0;
+            $prices = [];
 
-            foreach ($inv->prices as $price) {
-                if ($price->person_count == 1) {
-                    $price1 = $price->price;
+            // 🔥 Loop for each person count
+            for ($i = 1; $i <= $roomType->max_adults; $i++) {
+
+                $plans = [];
+
+                foreach ($roomType->plans as $plan) {
+
+                    $basePrice = $plan->pivot->base_price;
+                    $increment = $plan->pivot->extra_person_price;
+
+                    $extraPersons = $i - 1;
+
+                    $price = $basePrice + ($extraPersons * $increment);
+
+                    $plans[] = [
+                        'rate_plan' => $plan->name,
+                        'meal_type' => $plan->meal_type,
+                        'price' => $price
+                    ];
                 }
-                if ($price->person_count == 2) {
-                    $price2 = $price->price;
-                }
-                if ($price->person_count == 3) {
-                    $price3 = $price->price;
-                }
+
+                $prices[$i] = $plans;
             }
 
             $data[] = [
-                'room_number' => $inv->room_number,
-                'room_type' => $roomType->name,
-                'date'      => Carbon::parse($inv->available_on)->format('d M Y'),
-                'day'       => Carbon::parse($inv->available_on)->format('D'),
-                'avail'     => $inv->available_rooms,
-                'price_1'   => $price1,
-                'price_2'   => $price2,
-                'price_3'   => $price3,
-                'breakfast' => $inv->breakfast_price,
+                'room_number' => '101', // static or remove if not needed
+                'room_type'   => $roomType->name,
+                'date'        => $date->format('d M Y'),
+                'day'         => $date->format('D'),
+                'avail'       => 'N/A', // no inventory now
+                'prices'      => $prices
             ];
         }
 
-       
+        return view('inventory', [
+            'data' => $data,
+            'roomTypeId' => $roomTypeId,
+            'maxAdults' => $roomType->max_adults
+        ]);
+    }
 
-        return view('inventory', compact('data', 'roomTypeSlug'));
+    private function applyDiscounts($discounts, $nights, $daysBeforeCheckin)
+    {
+        $totalDiscount = 0;
+        $appliedDiscounts = [];
+
+        // 🔥 EARLY BIRD
+        if (!empty($discounts['early_bird'])) {
+            $earlyBird = collect($discounts['early_bird'])
+                ->whereNotNull('min_days_before_checkin')
+                ->where('min_days_before_checkin', '<=', $daysBeforeCheckin)
+                ->sortByDesc('value')
+                ->first();
+
+            if ($earlyBird) {
+                $totalDiscount += $earlyBird->value;
+                $appliedDiscounts[] = [
+                    'type' => 'early_bird',
+                    'value' => $earlyBird->value
+                ];
+            }
+        }
+
+        // 🔥 LONG STAY
+        if (!empty($discounts['long_stay'])) {
+            $longStay = collect($discounts['long_stay'])
+                ->whereNotNull('min_stay_days')
+                ->where('min_stay_days', '<=', $nights)
+                ->sortByDesc('value')
+                ->first();
+
+            if ($longStay) {
+                $totalDiscount += $longStay->value;
+                $appliedDiscounts[] = [
+                    'type' => 'long_stay',
+                    'value' => $longStay->value
+                ];
+            }
+        }
+
+        // 🔥 LAST MINUTE
+        if (!empty($discounts['last_minute'])) {
+            $lastMinute = collect($discounts['last_minute'])
+                ->whereNotNull('min_days_before_checkin')
+                ->where('min_days_before_checkin', '>=', $daysBeforeCheckin - 1)
+                ->sortByDesc('value')
+                ->first();
+
+            if ($lastMinute) {
+                $totalDiscount += $lastMinute->value;
+                $appliedDiscounts[] = [
+                    'type' => 'last_minute',
+                    'value' => $lastMinute->value
+                ];
+            }
+        }
+
+        // 🔥 CAP
+        $totalDiscount = min($totalDiscount, 50);
+
+        return [$totalDiscount, $appliedDiscounts];
     }
 
     public function searchRooms(Request $request)
@@ -108,96 +167,107 @@ class HomeController extends Controller
         $checkout = $request->checkout;
         $guests   = $request->guests;
 
-        $dates = CarbonPeriod::create($checkin, Carbon::parse($checkout)->subDay());
+        $today = Carbon::today();
 
-        $roomTypes = RoomType::with(['inventories' => function ($q) use ($checkin, $checkout) {
-            $q->whereBetween('available_on', [$checkin, $checkout])
-            ->where('available_rooms', '>', 0)
-            ->with('prices');
-        }])->get();
+        // Nights
+        $dates = CarbonPeriod::create($checkin, Carbon::parse($checkout)->subDay());
+        $nights = count($dates);
+
+        // Days before checkin
+       $daysBeforeCheckin = $today->diffInDays(Carbon::parse($checkin), false)+1;
+
+        // ✅ Load rooms with plans only (no discount logic here)
+        $roomTypes = RoomType::with('plans')->get();
+
+        // ✅ Preload ALL discounts once
+        $discountCollection = Discount::with('type')->get();
+
+        // 🔥 Plan-specific
+        $planWise = $discountCollection
+            ->whereNotNull('rate_plan_id')
+            ->groupBy(['rate_plan_id', function ($d) {
+                return strtolower($d->type->name);
+            }]);
+
+        // 🔥 Global
+        $global = $discountCollection
+            ->groupBy(function ($d) {
+                return strtolower($d->type->name);
+            });
 
         $result = [];
 
         foreach ($roomTypes as $room) {
 
-            if ($room->inventories->isEmpty()) continue;
+            if ($guests > $room->max_adults) continue;
 
             $priceOptions = [];
 
-            // 🔥 Group inventories by date
-            $inventoriesByDate = $room->inventories->keyBy(function ($item) {
-                return Carbon::parse($item->available_on)->format('Y-m-d');
-            });
+            foreach ($room->plans as $plan) {
 
-            $totalRoomOnly = 0;
-            $totalWithBreakfast = 0;
+                $basePrice = $plan->pivot->base_price;
+                $increment = $plan->pivot->extra_person_price;
 
-            $isAvailable = true;
+                $extraPersons = max(0, $guests - 1);
 
-            foreach ($dates as $date) {
+                $pricePerNight = $basePrice + ($extraPersons * $increment);
+                $total = $pricePerNight * $nights;
 
-                $dateStr = $date->format('Y-m-d');
+                // ✅ Get discounts for this plan
+                // ===============================
+                // 🔥 BUILD PLAN DISCOUNTS (IMPORTANT)
+                // ===============================
+                $planDiscounts = [];
 
-                if (!isset($inventoriesByDate[$dateStr])) {
-                    $isAvailable = false;
-                    break;
+                // Early Bird (plan-specific)
+                if (isset($planWise[$plan->id]) && isset($planWise[$plan->id]['early_bird'])) {
+                    $planDiscounts['early_bird'] = $planWise[$plan->id]['early_bird'];
                 }
 
-                $inv = $inventoriesByDate[$dateStr];
-
-                // ✅ Get price for guest count
-                $priceRow = $inv->prices->firstWhere('person_count', $guests);
-
-                if (!$priceRow) {
-                    $isAvailable = false;
-                    break;
+                // Long Stay (global)
+                if (isset($global['long_stay'])) {
+                    $planDiscounts['long_stay'] = $global['long_stay'];
                 }
 
-                // ✅ Sum per day price
-                $totalRoomOnly += $priceRow->price;
-                $totalWithBreakfast += ($priceRow->price + $inv->breakfast_price);
+                // Last Minute (global)
+                if (isset($global['last_minute'])) {
+                    $planDiscounts['last_minute'] = $global['last_minute'];
+                }
+
+                $planDiscounts = [
+                    'early_bird' => data_get($planWise, "{$plan->id}.early_bird", collect()),
+                    'long_stay'  => data_get($global, "long_stay", collect()),
+                    'last_minute'=> data_get($global, "last_minute", collect()),
+                ];
+
+                // ✅ Apply discounts using helper
+                [$totalDiscount, $appliedDiscounts] = $this->applyDiscounts(
+                    $planDiscounts,
+                    $nights,
+                    $daysBeforeCheckin
+                );
+
+                // ✅ Final price
+                $final = $total - ($total * $totalDiscount / 100);
+
+                $priceOptions[] = [
+                    'rate_plan' => $plan->name,
+                    'meal_type' => $plan->meal_type_formatted,
+                    'price_per_night' => $pricePerNight,
+                    'original_price' => $total,
+                    'final_price' => round($final),
+                    'guests' => $guests,
+                    'nights' => $nights,
+                    'discount_total' => $totalDiscount,
+                    'discounts_applied' => $appliedDiscounts
+                ];
             }
-
-            if (!$isAvailable) continue;
-
-            $nights = count($dates);
-
-            // ✅ Apply discounts on TOTAL
-            $longStayDiscount   = ($nights >= 3) ? 10 : 0;
-            $lastMinuteDiscount = (now()->diffInDays(Carbon::parse($checkin)) <= 3) ? 9 : 0;
-
-            // Room Only
-            $finalRoomOnly = $totalRoomOnly;
-            $finalRoomOnly -= ($finalRoomOnly * $longStayDiscount / 100);
-            $finalRoomOnly -= ($finalRoomOnly * $lastMinuteDiscount / 100);
-
-            // With Breakfast
-            $finalBreakfast = $totalWithBreakfast;
-            $finalBreakfast -= ($finalBreakfast * $longStayDiscount / 100);
-            $finalBreakfast -= ($finalBreakfast * $lastMinuteDiscount / 100);
-
-            $priceOptions[] = [
-                'meal_type' => 'Room Only',
-                'original_price' => $totalRoomOnly,
-                'final_price' => round($finalRoomOnly),
-                'long_stay_discount' => $longStayDiscount,
-                'last_minute_discount' => $lastMinuteDiscount,
-                'nights' => $nights
-            ];
-
-            $priceOptions[] = [
-                'meal_type' => 'With Breakfast',
-                'original_price' => $totalWithBreakfast,
-                'final_price' => round($finalBreakfast),
-                'long_stay_discount' => $longStayDiscount,
-                'last_minute_discount' => $lastMinuteDiscount,
-                'nights' => $nights
-            ];
 
             $result[] = [
                 'name' => $room->name,
-                'description' => 'Comfortable stay',
                 'image' => 'https://images.unsplash.com/photo-1566665797739-1674de7a421a',
+                'description' => 'Comfortable stay',
+                'max_adults' => $room->max_adults,
                 'prices' => $priceOptions
             ];
         }
